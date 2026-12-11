@@ -1,53 +1,42 @@
 # Approval-gated texting MCP
+A small TypeScript MCP server for one idea: an agent can draft a text, but a person has to approve that exact draft before anything is delivered. Delivery is simulated. A React inbox shows the recipient and the text, and SQLite holds the drafts, review decisions, simulated deliveries and the audit log. Two synthetic contacts. Nothing here touches Markit AI.
 
-This TypeScript MCP server lets an agent draft a text and request simulated delivery. A person reviews the exact recipient and text in a React inbox. SQLite stores drafts, review decisions, simulated deliveries, and an audit log. The project uses two synthetic contacts and runs independently of Markit AI.
-
-An agent may draft a message from content it did not author. If that content asks the agent to send immediately, the server still requires a recorded human approval for that draft ID. Approving a draft permits a later send request. The button itself creates no delivery.
+The agent can draft from content it didn't write. If that content tells it to send immediately, the server still requires a recorded human approval for that draft ID. Approving a draft allows a later send request. The button itself creates no delivery.
 
 ## Quick start
-
-Use Node.js 24 or later. From the repository root:
-
+Node.js 24 or later. From the repository root:
 ```sh
 npm ci
 npm run build
 npm start
 ```
-
-Open the URL printed by `npm start`. Keep the full URL private. Its fragment grants access to the local inbox until the server restarts.
+Open the URL printed by `npm start` and keep it private. The fragment in it grants access to the local inbox until the server restarts.
 
 ### Try a draft
-
-With the inbox running, open a second terminal in the repository root:
-
+Leave the inbox running and open a second terminal in the repository root:
 ```sh
 npm run demo -- draft
 npm run demo -- list
 npm run demo -- send <draft-id>
 ```
+Use the ID the draft command printed in place of `<draft-id>`. The first send request should return `approval_required`. Click **Refresh**, look at Casey's draft, click **Approve**, then run the send again. Inside Casey's sending hours and under the rate limit it returns `sent`. Refresh once more to see the delivery and the audit entries. A further send returns `already_sent`.
 
-Use the ID printed by the draft command in place of `<draft-id>`. The first send request should return `approval_required`. Click **Refresh**, review Casey’s draft, and click **Approve**. Repeat the send command. During Casey’s sending hours and below the rate limit it returns `sent`. Refresh again to see the delivery and audit entries. A further send returns `already_sent`.
-
-To use an MCP host, configure its stdio command as `node` with the absolute path to `src/mcp.ts` as the sole argument. Use the same working directory as the inbox, or set `TEXTING_DB` to the same absolute path for both processes. The default is `data/texting.sqlite` relative to each process’s working directory.
+To use an MCP host, set its stdio command to `node` with the absolute path to `src/mcp.ts` as the only argument. Run it from the same working directory as the inbox, or point both processes at the same absolute path in `TEXTING_DB`. The default is `data/texting.sqlite`, relative to each process's working directory.
 
 | Tool | Arguments | Behavior |
 | --- | --- | --- |
-| `draft_message` | `contactId`, `body` | Creates a pending draft for `casey` or `jules`. The body may contain 1–480 characters after trimming. |
+| `draft_message` | `contactId`, `body` | Creates a pending draft for `casey` or `jules`. The body can be 1–480 characters after trimming. |
 | `list_pending` | None | Returns pending draft and contact IDs. |
-| `send_approved` | `id` | Delivers once after approval if the contact’s policy permits it. |
+| `send_approved` | `id` | Delivers once after approval, if the contact's policy permits it. |
 
-Casey uses America/New_York and Jules uses America/Los_Angeles. Quiet hours run from 8 p.m. to 8 a.m. in each contact’s time zone. The rate limit is two deliveries per contact in a rolling hour. A blocked send keeps its approval for a future retry.
+Casey is on America/New_York and Jules on America/Los_Angeles. Quiet hours run 8 p.m. to 8 a.m. in each contact's time zone, and each contact gets two deliveries in a rolling hour. A send that gets blocked keeps its approval for a later retry.
 
 ## Example output
-
 The browser and MCP test printed this result:
-
 ```json
 {"deliveriesBeforeApproval":0,"deliveriesAfterApprovalAndRetry":1,"mcpCallsLogged":7,"inboxDecisionsLogged":1}
 ```
-
 ## Tests
-
 ```sh
 npm run check
 npm test
@@ -56,13 +45,12 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-The browser test uses a temporary database and a fixed send-policy clock. On Linux, use `npx playwright install --with-deps chromium` if browser system libraries are missing. GitHub Actions runs the checks, unit tests, build, and browser test.
+The browser test uses a temporary database and a fixed send-policy clock. On Linux, use `npx playwright install --with-deps chromium` if the browser system libraries are missing. GitHub Actions runs the checks, unit tests, build and browser test.
 
 ## Known limits
-
-- The simulator writes to SQLite. It sends no SMS and has no provider integration or background scheduler.
-- The inbox uses a bearer token on loopback for one local operator. Run the MCP agent without access to the inbox token, local shell, or database files if you need the approval boundary to hold.
-- The audit log records tool requests that reach MCP’s `tools/call` handler, including invalid arguments and unknown tools, plus review decisions. It excludes protocol messages rejected before dispatch. SQLite failure can prevent an audit write. Anyone with database write access can change the log.
-- The inbox shows up to 100 drafts with pending drafts first, 100 deliveries, and 100 audit events. SQLite retains older rows. There is no pagination or retention policy.
+- The simulator only writes to SQLite. No SMS, no provider integration, no background scheduler.
+- The inbox uses a bearer token on loopback and expects a single local operator. If the approval boundary has to hold, run the MCP agent without access to the inbox token, a local shell or the database files.
+- The audit log records the tool requests that reach MCP's `tools/call` handler, including invalid arguments and unknown tools, plus review decisions. It leaves out protocol messages rejected before dispatch. A SQLite failure can stop an audit write, and anyone with write access to the database can change the log.
+- The inbox shows up to 100 drafts with pending first, 100 deliveries and 100 audit events. Older rows stay in SQLite. There is no pagination and no retention policy.
 
 See [the design writeup](docs/WRITEUP.md) for the test scenario and design choices. Released under the [MIT license](LICENSE).
